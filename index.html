@@ -1,1 +1,120 @@
-THE_REAL_HTML_IS_TOO_LARGE_FOR_THIS_CALL
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HK Domestic Helper Holiday Planner</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #f4f6f9; margin: 0; }
+.header { background: #0d47a1; color: white; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; }
+.container { max-width: 900px; margin: 0 auto; padding: 20px; }
+.card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+button { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; }
+.primary { background: #0d47a1; color: white; }
+.tabs button { background: none; border-bottom: 2px solid transparent; margin-right: 8px; }
+.tabs button.active { border-bottom-color: #0d47a1; color: #0d47a1; }
+input { width: 100%; padding: 8px; margin: 4px 0 12px; border: 1px solid #ddd; border-radius: 4px; }
+.note { font-size: 13px; color: #666; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1 style="margin:0;font-size:1.3rem">HK Domestic Helper Holiday Planner</h1>
+  <div>
+    <button onclick="setLang('en')">EN</button>
+    <button onclick="setLang('zh')">繁中</button>
+    <button onclick="setLang('fil')">Filipino</button>
+  </div>
+</div>
+<div id="app" class="container"></div>
+<script>
+const USERS = {"kafai3@gmail.com":"0000","hoiyin321@yahoo.com.hk":"0000","lhyn3482@yahoo.com":"0000"};
+const CONTRACT_START = "2025-08-14";
+const CONTRACT_END = "2027-08-13";
+let currentUser = localStorage.getItem("currentUser") || null;
+let currentLang = localStorage.getItem("lang") || "en";
+let currentTab = "planner";
+let profile = JSON.parse(localStorage.getItem("profile") || '{"serviceYears":"9-10","name":""}');
+let requests = JSON.parse(localStorage.getItem("requests") || "[]");
+let auditLog = JSON.parse(localStorage.getItem("auditLog") || "[]");
+let takenLeaves = JSON.parse(localStorage.getItem("takenLeaves") || "[]");
+
+const I18N = {
+  en: {login:"Login", logout:"Logout", planner:"Planner", calendar:"Calendar", list:"Holidays", requests:"Requests", history:"Audit", profile:"Profile", guest:"Continue as Guest"},
+  zh: {login:"登入", logout:"登出", planner:"計劃", calendar:"日曆", list:"假日", requests:"申請", history:"審計", profile:"資料", guest:"以訪客繼續"},
+  fil: {login:"Mag-login", logout:"Logout", planner:"Planner", calendar:"Kalendaryo", list:"Holidays", requests:"Requests", history:"Audit", profile:"Profile", guest:"Magpatuloy bilang Guest"}
+};
+function t(k){ return (I18N[currentLang]||I18N.en)[k] || k; }
+function setLang(l){ currentLang=l; localStorage.setItem("lang",l); render(); }
+function login(email, pw){
+  if (USERS[email] && USERS[email]===pw){ currentUser=email; localStorage.setItem("currentUser",email); render(); return true; }
+  alert("Invalid"); return false;
+}
+function continueAsGuest(){ currentUser="guest"; localStorage.setItem("currentUser","guest"); render(); }
+function logout(){ currentUser=null; localStorage.removeItem("currentUser"); render(); }
+function getEntitlement(){ const m={"1-2":14,"3-4":17,"5-6":21,"7-8":25,"9-10":28}; return m[profile.serviceYears]||28; }
+function getNetTaken(){ return takenLeaves.length; }
+function submitRequest(){
+  if (currentUser==="guest"){ alert("Guests cannot submit"); return; }
+  const from=document.getElementById("from").value;
+  const to=document.getElementById("to").value;
+  if (!from || !to || from>to){ alert("Invalid range"); return; }
+  const days = Math.ceil((new Date(to)-new Date(from))/86400000)+1;
+  requests.unshift({id:Date.now(), from, to, days, by:currentUser, status:"pending"});
+  localStorage.setItem("requests", JSON.stringify(requests));
+  auditLog.unshift({time:new Date().toISOString(), action:"submission", detail:from+" to "+to});
+  localStorage.setItem("auditLog", JSON.stringify(auditLog));
+  render();
+}
+function renderLogin(){
+  const quick = Object.keys(USERS).map(e=>`<button class="primary" style="margin:4px" onclick="login('${e}','0000')">${e.split('@')[0]}</button>`).join("");
+  return `<div class="card"><h2>${t("login")}</h2>
+    <div>${quick}</div>
+    <p class="note">Password for all accounts: 0000</p>
+    <button class="primary" onclick="continueAsGuest()">${t("guest")}</button>
+    <p class="note">Guests can view but cannot submit requests or edit profile.</p>
+    <form onsubmit="event.preventDefault(); login(this.email.value, this.pw.value)">
+      <input name="email" placeholder="Email" required>
+      <input name="pw" type="password" placeholder="Password" required>
+      <button type="submit" class="primary">${t("login")}</button>
+    </form></div>`;
+}
+function renderMain(){
+  const tabs = ["planner","calendar","list","requests","history"];
+  if (currentUser !== "guest") tabs.push("profile");
+  let tabHtml = tabs.map(tab=>`<button class="${currentTab===tab?'active':''}" onclick="currentTab='${tab}';render()">${t(tab)}</button>`).join("");
+  let body = "";
+  if (currentTab==="planner"){
+    const total = getEntitlement();
+    const net = getNetTaken();
+    body = `<h3>Planner — ${profile.name||"Helper"} (${profile.serviceYears})</h3>
+      <p>Entitlement: <strong>${total}</strong> days | Taken: <strong>${net}</strong> | Remaining: <strong>${total-net}</strong></p>
+      <p>Contract: ${CONTRACT_START} to ${CONTRACT_END}</p>
+      <h4>Request Leave (Start – End)</h4>
+      <input type="date" id="from" min="${CONTRACT_START}" max="${CONTRACT_END}">
+      <input type="date" id="to" min="${CONTRACT_START}" max="${CONTRACT_END}">
+      ${currentUser==="guest" ? '<p class="note" style="color:red">Guest cannot submit requests.</p>' : '<button class="primary" onclick="submitRequest()">Submit</button>'}
+      `;
+  } else if (currentTab==="requests"){
+    body = "<h3>Requests</h3>" + (requests.length ? requests.map(r=>`<div>${r.from} → ${r.to} (${r.days} days) — ${r.status}</div>`).join("") : "<p>None</p>");
+  } else if (currentTab==="history"){
+    body = "<h3>Audit (submission / approval / amendment only)</h3>" + (auditLog.length ? auditLog.map(e=>`<div>${e.time.slice(0,16)} — ${e.action}</div>`).join("") : "<p>None</p>");
+  } else if (currentTab==="profile" && currentUser!=="guest"){
+    body = `<h3>Profile</h3>
+      <input id="pname" value="${profile.name||''}" placeholder="Helper Name">
+      <select id="pyears"><option value="1-2">1-2</option><option value="9-10" selected>9-10</option></select>
+      <button class="primary" onclick="profile.name=document.getElementById('pname').value; profile.serviceYears=document.getElementById('pyears').value; localStorage.setItem('profile',JSON.stringify(profile)); alert('Saved'); render();">Save</button>`;
+  } else {
+    body = `<h3>${t(currentTab)}</h3><p>Calendar and holiday list available in full version. Statutory holidays are separate from annual leave.</p>`;
+  }
+  return `<div class="card">
+    <button style="float:right" onclick="logout()">${t("logout")}</button>
+    <div class="tabs">${tabHtml}</div>
+    ${body}
+  </div>`;
+}
+function render(){ document.getElementById("app").innerHTML = currentUser ? renderMain() : renderLogin(); }
+document.addEventListener("DOMContentLoaded", render);
+</script>
+</body>
+</html>
